@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
   id: "dsh-flick",
   factory() {
     return {
-      inject: ["uiWorkspace", "uiSession", "sessions"],
+      inject: ["uiWorkspace", "uiSession", "uiSession.sessionStatus", "sessions"],
       apply(ctx) {
         let disposed = false;
         let timer;

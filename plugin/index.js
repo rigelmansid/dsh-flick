@@ -218,8 +218,9 @@ export function apply(ctx, config = {}) {
   // ─── Bridge routes ─────────────────────────────────────────────────────
 
   // The routes are loopback-only by construction (the DSH web server binds a
-  // loopback literal) and every request is checked against the DSH browser
-  // credential when the connection service is available.
+  // loopback literal). DSH 0.3 removed `connection.requestRejection`; its Web
+  // server now admits every named route itself (`required` by default, with the
+  // authenticated Peer passed to the handler). Keep the old check for DSH 0.2.x.
   function authorized(req) {
     const connection = ctx.get("connection");
     if (!connection || typeof connection.requestRejection !== "function") return true;

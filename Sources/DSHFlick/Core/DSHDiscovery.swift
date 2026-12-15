@@ -49,6 +49,10 @@ final class DSHDiscovery {
         static let bootMarker = "__DSH_BOOT__"
         /// Text rendered by the DSH server for unauthenticated requests.
         static let authRequiredMarker = "dsh web authentication required"
+        /// Class-name marker on the HTML sign-in page DSH 0.3+ serves for an
+        /// unauthenticated browser request; its legacy plain-text body carried
+        /// `authRequiredMarker` instead.
+        static let authPageMarker = "dsh-device-pairing"
         /// Absolute lifetime for a self-minted cookie. The server's default
         /// maximum is 30 days (`cookieMaxAgeDays`), so stay just below it.
         static let mintedCookieLifetime: TimeInterval = 29 * 24 * 60 * 60
@@ -574,13 +578,19 @@ final class DSHDiscovery {
         do {
             let (data, response) = try await session.data(for: request)
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
-            let body = String(decoding: data.prefix(4096), as: UTF8.self)
-            if statusCode == 401, body.contains(Config.authRequiredMarker) { return true }
+            let body = String(decoding: data.prefix(32768), as: UTF8.self)
+            if statusCode == 401, Self.looksLikeAuthChallenge(body) { return true }
             if statusCode == 200, body.contains(Config.bootMarker) { return true }
             return false
         } catch {
             return false
         }
+    }
+
+    /// Whether a body is one of DSH's unauthenticated responses: the legacy
+    /// plain-text marker (<= 0.2.x) or the 0.3+ HTML sign-in page.
+    private static func looksLikeAuthChallenge(_ body: String) -> Bool {
+        body.contains(Config.authRequiredMarker) || body.contains(Config.authPageMarker)
     }
 
     // MARK: - Legacy cookie store (DSH <= 0.2.2-rc.2)
@@ -954,7 +964,7 @@ final class DSHDiscovery {
             }
             if statusCode == 401 || statusCode == 403 {
                 let body = String(decoding: data, as: UTF8.self)
-                if body.contains("dsh web") || body.contains(Config.authRequiredMarker) {
+                if Self.looksLikeAuthChallenge(body) || body.contains("dsh web") {
                     return .authRejected
                 }
                 return .notDSH
