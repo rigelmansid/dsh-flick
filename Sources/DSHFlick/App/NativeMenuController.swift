@@ -9,7 +9,7 @@ import SwiftUI
 /// the conversation surface. This controller owns the status item, the compact
 /// native panel, recent-session data from the DSH plugin, and the actions that
 /// are forwarded to the DSH page through the plugin bridge.
-final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
+final class NativeMenuController: NSObject, DSHFlickUI {
     private static let logger = Logger(subsystem: "com.rigelmansid.dshflick", category: "native-menu")
     private static let debugEnabled = CommandLine.arguments.contains("--show-native-panel")
         || CommandLine.arguments.contains("--debug-ui")
@@ -31,14 +31,30 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
     private let managed: Bool
     private let model = NativePanelModel()
     private let statusItem: NSStatusItem
-    private let popover = NSPopover()
-    private var hostingController: NSHostingController<NativePanelView>!
+    private let panel: NSPanel = {
+        let panel = NativeFloatingPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 344, height: 430),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isFloatingPanel = true
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.animationBehavior = .utilityWindow
+        return panel
+    }()
+    private var hostingView: FirstMouseHostingView<NativePanelView>!
 
     private var hotKey: GlobalHotKey?
     private var escapeKeyMonitor: Any?
-    private var anchorWindow: NSWindow?
     private var contextMenu: NSMenu?
-    private var lastPopoverCloseDate = Date.distantPast
+    private var lastPanelCloseDate = Date.distantPast
     private var bridgeGeneration = 0
     private var approvalsGeneration = 0
     private var approvalsInFlight = false
@@ -48,7 +64,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
     private var approvalNoticeToken = UUID()
     private var badgeView: ApprovalBadgeView?
     private var lastAutoOpenedApprovalIDs: Set<String> = []
-    private var activateOnNextShow = true
+    private var approvalDismissToken = UUID()
 
     // MARK: - Lifecycle
 
@@ -59,7 +75,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
         model.isManaged = managed
         configureStatusItem()
-        configurePopover()
+        configurePanel()
         configureGlobalHotKey()
         configureEscapeKeyMonitor()
         startApprovalPolling()
@@ -79,7 +95,6 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
         if let escapeKeyMonitor {
             NSEvent.removeMonitor(escapeKeyMonitor)
         }
-        anchorWindow?.orderOut(nil)
     }
 
     // MARK: - Status item
@@ -120,14 +135,9 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
         }
     }
 
-    // MARK: - Popover
+    // MARK: - Panel
 
-    private func configurePopover() {
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
-        popover.contentSize = NSSize(width: 344, height: 430)
-
+    private func configurePanel() {
         let root = NativePanelView(
             model: model,
             onOpenDesktop: { [weak self] in self?.openDesktop() },
@@ -143,13 +153,22 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
             onAbout: { [weak self] in self?.showAbout() },
             onHide: { [weak self] in self?.hideIcon() }
         )
-        hostingController = NSHostingController(rootView: root)
-        hostingController.view.frame = NSRect(
-            origin: .zero,
-            size: NSSize(width: 344, height: 430)
-        )
-        popover.contentViewController = hostingController
-        popover.contentSize = NSSize(width: 344, height: 430)
+
+        let hosting = FirstMouseHostingView(rootView: root)
+        hosting.autoresizingMask = [.width, .height]
+
+        let background = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 344, height: 430))
+        background.material = .popover
+        background.blendingMode = .behindWindow
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 12
+        background.layer?.masksToBounds = true
+        background.addSubview(hosting)
+        hosting.frame = background.bounds
+
+        panel.contentView = background
+        hostingView = hosting
     }
 
     func togglePanel() {
@@ -160,69 +179,77 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
     func hidePanel() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.popover.isShown else { return }
-            self.popover.performClose(nil)
+            self?.closePanel()
         }
     }
 
     private func togglePanelOnMain() {
-        if popover.isShown {
-            popover.performClose(nil)
+        if panel.isVisible {
+            closePanel()
             return
         }
-        if Date().timeIntervalSince(lastPopoverCloseDate) < 0.25 {
+        if Date().timeIntervalSince(lastPanelCloseDate) < 0.25 {
             return
         }
         showPanel()
     }
 
-    private func showPanel(activating: Bool = true) {
-        guard !popover.isShown, statusItem.button != nil else {
-            Self.debug("showPanel: skipped shown=\(popover.isShown) button=\(statusItem.button != nil)")
+    /// Show the panel without activating the app.
+    ///
+    /// The panel is a non-activating, non-key `NSPanel`: the current app and
+    /// its keyboard focus stay exactly where they were. `FirstMouseHostingView`
+    /// lets the first click reach the SwiftUI buttons anyway.
+    private func showPanel(anchorAtMouse: Bool = true) {
+        guard !panel.isVisible, statusItem.button != nil else {
+            Self.debug("showPanel: skipped visible=\(panel.isVisible) button=\(statusItem.button != nil)")
             return
         }
-        activateOnNextShow = activating
-        popover.behavior = activating ? .transient : .semitransient
         updatePanelSize()
         onPanelWillShow?()
         refreshBridge()
         refreshApprovals()
-        if activating {
-            NSApp.activate(ignoringOtherApps: true)
-        }
 
-        if let anchor = popoverAnchorRect() {
-            Self.debug("showPanel: anchor=\(anchor)")
-            presentPopover(relativeToScreenRect: anchor)
-        } else if let button = statusItem.button {
-            Self.debug("showPanel: fallback to status button")
-            popover.show(
-                relativeTo: button.bounds,
-                of: button,
-                preferredEdge: .minY
-            )
-        }
-        Self.debug("showPanel: after show isShown=\(popover.isShown) window=\(String(describing: popover.contentViewController?.view.window)) activating=\(activating)")
+        guard let anchor = panelAnchorRect(anchorAtMouse: anchorAtMouse) else { return }
+        Self.debug("showPanel: anchor=\(anchor)")
+        positionPanel(anchoredTo: anchor)
+        panel.alphaValue = 1
+        panel.orderFrontRegardless()
+        Self.debug("showPanel: after show visible=\(panel.isVisible) window=\(String(describing: panel))")
+    }
 
-        guard activating else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-            guard let self, self.popover.isShown else { return }
-            NSApp.activate(ignoringOtherApps: true)
-            self.popover.contentViewController?.view.window?.makeKey()
+    private func closePanel() {
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        lastPanelCloseDate = Date()
+        approvalDismissToken = UUID()
+        Self.debug("closePanel")
+    }
+
+    /// After a decision, leave the panel up for three seconds so the result is
+    /// readable. If another decision is pending then, keep it there; the next
+    /// click starts a new three-second grace period. Otherwise close it.
+    private func scheduleApprovalDismissCheck() {
+        let token = UUID()
+        approvalDismissToken = token
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.approvalDismissToken == token, self.panel.isVisible else { return }
+            if self.model.pendingApprovals.isEmpty && self.model.answeringApprovalIDs.isEmpty {
+                self.closePanel()
+            }
         }
     }
 
-    /// Screen rectangle the popover should hang below.
+    /// Screen rectangle the panel should hang below.
     ///
     /// `NSStatusItem.button`'s window is remote-hosted on recent macOS releases,
-    /// so its coordinates are unreliable on multi-display setups. The mouse
-    /// position is the most reliable anchor for a real click; programmatic QA
-    /// shows fall back to the status button rect and finally the top-right of
-    /// the main screen.
-    private func popoverAnchorRect() -> NSRect? {
+    /// so its coordinates are unreliable on multi-display setups. A menu-bar
+    /// click is anchored at the mouse; an approval-triggered panel stays under
+    /// the status item instead of following the pointer.
+    private func panelAnchorRect(anchorAtMouse: Bool) -> NSRect? {
         let screens = NSScreen.screens
         let mouse = NSEvent.mouseLocation
-        if let screen = screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }),
+        if anchorAtMouse,
+           let screen = screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }),
            mouse.y >= screen.visibleFrame.maxY - 2 {
             return NSRect(x: mouse.x - 11, y: mouse.y - 1, width: 22, height: 1)
         }
@@ -249,58 +276,33 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
         )
     }
 
-    private func presentPopover(relativeToScreenRect screenRect: NSRect) {
-        anchorWindow?.orderOut(nil)
-        let helper = NSWindow(
-            contentRect: screenRect,
-            styleMask: .borderless,
-            backing: .buffered,
-            defer: false
+    private func positionPanel(anchoredTo anchor: NSRect) {
+        let screens = NSScreen.screens
+        guard let screen = screens.first(where: { $0.frame.intersects(anchor) }) ?? NSScreen.main
+        else { return }
+        let visible = screen.visibleFrame
+        let width: CGFloat = 344
+        let height = model.panelHeight
+        let margin: CGFloat = 8
+        let minX = visible.minX + margin
+        let maxX = max(minX, visible.maxX - width - margin)
+        let x = min(max(anchor.midX - width / 2, minX), maxX)
+        let top = min(anchor.minY - 6, visible.maxY)
+        let size = NSSize(width: width, height: height)
+        panel.setFrame(
+            NSRect(x: x, y: top - height, width: width, height: height),
+            display: true
         )
-        helper.isOpaque = false
-        helper.backgroundColor = .clear
-        helper.hasShadow = false
-        helper.ignoresMouseEvents = true
-        helper.alphaValue = 0
-        helper.level = .statusBar
-        helper.orderFront(nil)
-        anchorWindow = helper
-
-        guard let contentView = helper.contentView else {
-            popover.show(
-                relativeTo: statusItem.button?.bounds ?? .zero,
-                of: statusItem.button ?? NSView(),
-                preferredEdge: .minY
-            )
-            return
-        }
-        popover.show(
-            relativeTo: contentView.bounds,
-            of: contentView,
-            preferredEdge: .minY
-        )
-    }
-
-    // MARK: - NSPopoverDelegate
-
-    func popoverDidShow(_ notification: Notification) {
-        guard activateOnNextShow else { return }
-        NSApp.activate(ignoringOtherApps: true)
-        popover.contentViewController?.view.window?.makeKey()
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        anchorWindow?.orderOut(nil)
-        anchorWindow = nil
-        lastPopoverCloseDate = Date()
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        panel.invalidateShadow()
     }
 
     // MARK: - Keyboard
 
     private func configureEscapeKeyMonitor() {
         escapeKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, event.keyCode == 53, self.popover.isShown else { return event }
-            self.popover.performClose(nil)
+            guard let self, event.keyCode == 53, self.panel.isVisible else { return event }
+            self.closePanel()
             return nil
         }
     }
@@ -493,6 +495,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
                         decision == .allow ? NativeL10n.approvalAllowed : NativeL10n.approvalRejected,
                         autoHide: 2.5
                     )
+                    scheduleApprovalDismissCheck()
                 }
             }
         }
@@ -509,15 +512,15 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
         guard autoOpen,
               !newIDs.isEmpty,
-              !popover.isShown,
+              !panel.isVisible,
               !newIDs.isSubset(of: lastAutoOpenedApprovalIDs),
               !DSHDesktop.hasVisibleWindow
         else { return }
 
         lastAutoOpenedApprovalIDs.formUnion(visibleIDs)
-        // Approval pop-ups are interactive: activating the accessory app makes
-        // the panel key so the first click on Allow/Reject is honored.
-        showPanel(activating: true)
+        // Approval pop-ups must not steal focus from the app the user is
+        // working in; the non-key panel still accepts the first click.
+        showPanel(anchorAtMouse: false)
     }
 
     private func updateApprovalBadge() {
@@ -527,12 +530,17 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
     private func updatePanelSize() {
         let size = NSSize(width: 344, height: model.panelHeight)
-        if abs(popover.contentSize.height - size.height) > 0.5 {
-            popover.contentSize = size
-        }
-        if hostingController.view.frame.size != size {
-            hostingController.view.frame = NSRect(origin: .zero, size: size)
-        }
+        hostingView.frame = NSRect(origin: .zero, size: size)
+        guard panel.isVisible else { return }
+        let frame = panel.frame
+        guard abs(frame.height - size.height) > 0.5 else { return }
+        // The panel hangs from the menu bar, so keep its top edge fixed when
+        // approval cards or notices grow and shrink it.
+        panel.setFrame(
+            NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
+            display: true
+        )
+        panel.invalidateShadow()
     }
 
     private func answerApproval(_ approval: NativePendingApproval, decision: NativeApprovalDecision) {
@@ -554,6 +562,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
         )
         startApprovalResolutionPolling()
         Self.debug("answer: sent queued request id=\(approval.id)")
+        scheduleApprovalDismissCheck()
 
         let decisionValue = decision == .allow ? "allowed-once" : "rejected"
         Task {
@@ -602,6 +611,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
                     self.approvalDecisions.removeAll()
                     self.showApprovalNotice(.error, NativeL10n.approvalUnconfirmed, autoHide: 4)
                     self.refreshApprovals()
+                    self.scheduleApprovalDismissCheck()
                 }
                 return
             }
@@ -642,7 +652,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
         } else {
             onOpenDesktop?()
         }
-        popover.performClose(nil)
+        closePanel()
     }
 
     private func newSession() {
@@ -655,7 +665,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
             do {
                 try await BridgeAPI(connection: connection).send(action: "new-session")
                 await MainActor.run {
-                    self.popover.performClose(nil)
+                    self.closePanel()
                 }
             } catch {
                 await MainActor.run {
@@ -678,7 +688,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
                     sessionId: sessionId
                 )
                 await MainActor.run {
-                    self.popover.performClose(nil)
+                    self.closePanel()
                 }
             } catch {
                 await MainActor.run {
@@ -692,7 +702,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
         onReconnect?()
         refreshBridge()
         refreshApprovals()
-        if !popover.isShown {
+        if !panel.isVisible {
             showPanel()
         }
     }
@@ -746,8 +756,8 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
     @objc private func showContextMenu() {
         guard let button = statusItem.button else { return }
-        if popover.isShown {
-            popover.performClose(nil)
+        if panel.isVisible {
+            closePanel()
         }
         let menu = buildContextMenu()
         contextMenu = menu
@@ -857,4 +867,17 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
     @objc private func menuHide() {
         hideIcon()
     }
+}
+
+/// A panel that can appear above every Space while another app stays active.
+private final class NativeFloatingPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// SwiftUI's hosting view normally eats the first click when its window is not
+/// key. The approval panel is deliberately non-key, so opt into first-mouse
+/// so the user's first click on Allow / Reject is honored.
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

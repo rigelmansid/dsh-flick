@@ -54,6 +54,9 @@ its window is out of sight, the request shows up in the menu bar, and one click 
 - A red count badge stays on the icon while anything is pending
 - **Auto-open approval panel** (on by default) pops the panel up when DSH isn't visible. Turn it off
   in the plugin settings to keep just the badge
+- The automatic approval panel never activates the app or takes keyboard focus. It stays on screen
+  until you decide; three seconds after your answer it closes itself if no decisions remain (a new
+  pending request keeps it open)
 
 ### Sessions
 - **Open DeepSeek Harness**: bring the main window forward, or launch it
