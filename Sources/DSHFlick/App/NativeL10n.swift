@@ -41,6 +41,17 @@ enum NativeL10n {
     static var approvalStale: String {
         text("这条审批已经结束，列表已刷新。", "This approval is no longer pending. The list has been refreshed.")
     }
+    static var approvalAllowing: String { text("正在允许…", "Allowing…") }
+    static var approvalRejecting: String { text("正在拒绝…", "Rejecting…") }
+    static var approvalAllowed: String {
+        text("已允许一次，DeepSeek Harness 会继续运行。", "Allowed once. DeepSeek Harness can continue.")
+    }
+    static var approvalRejected: String {
+        text("已拒绝，DeepSeek Harness 已收到。", "Rejected. DeepSeek Harness has been informed.")
+    }
+    static var approvalUnconfirmed: String {
+        text("没有收到 DSH 的确认，正在重新读取审批状态…", "DSH did not confirm in time. Reloading the approval state…")
+    }
 
     static func approvalFrom(_ session: String) -> String {
         text("来自：\(session)", "From: \(session)")

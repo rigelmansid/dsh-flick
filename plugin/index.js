@@ -58,6 +58,7 @@ export function apply(ctx, config = {}) {
     restarts: 0,
     lastRestartAt: 0,
     pending: [],
+    pendingWaiters: new Map(),
     approvalClients: new Map(),
     lastApprovalSyncAt: 0,
     lastClientPollAt: 0,
@@ -306,6 +307,56 @@ export function apply(ctx, config = {}) {
   function enqueue(command) {
     state.pending.push({ id: randomUUID(), at: Date.now(), ...command });
     while (state.pending.length > QUEUE_LIMIT) state.pending.shift();
+    flushPendingWaiters();
+  }
+
+  // ─── Long-poll waiters ────────────────────────────────────────────────
+  //
+  // A hidden Chromium window throttles the page's `setInterval` timers, but
+  // still resumes a pending fetch as soon as the Host answers it. Hold a
+  // `/pending` response open instead of waiting for the page to poll.
+
+  function takePendingCommands(clientId) {
+    const now = Date.now();
+    const commands = [];
+    const keep = [];
+    for (const command of state.pending) {
+      if (now - command.at >= 15_000) continue;
+      if (typeof command.targetClientId === "string" && command.targetClientId !== clientId) {
+        keep.push(command);
+        continue;
+      }
+      commands.push(command);
+    }
+    state.pending = keep;
+    return commands;
+  }
+
+  function detachWaiter(waiter) {
+    clearTimeout(waiter.timer);
+    const set = state.pendingWaiters.get(waiter.clientId);
+    if (!set) return;
+    set.delete(waiter);
+    if (set.size === 0) state.pendingWaiters.delete(waiter.clientId);
+  }
+
+  function finishWaiter(waiter, commands) {
+    if (waiter.done) return;
+    waiter.done = true;
+    detachWaiter(waiter);
+    sendJSON(waiter.res, 200, { ok: true, commands });
+  }
+
+  function flushPendingWaiters() {
+    if (state.pendingWaiters.size === 0) return;
+    for (const clientId of [...state.pendingWaiters.keys()]) {
+      const set = state.pendingWaiters.get(clientId);
+      if (!set || set.size === 0) continue;
+      const commands = takePendingCommands(clientId);
+      if (commands.length === 0) continue;
+      const waiter = set.values().next().value;
+      if (waiter) finishWaiter(waiter, commands);
+    }
   }
 
   // ─── Pending approvals ────────────────────────────────────────────────
@@ -418,7 +469,8 @@ export function apply(ctx, config = {}) {
           autoOpenApprovals: state.autoOpenApprovals,
           approvalCount: pendingApprovalItems().length,
           approvalUpdatedAt: state.lastApprovalSyncAt || null,
-          clientReady: Date.now() - state.lastClientPollAt < CLIENT_READY_WINDOW_MS,
+          clientReady: state.pendingWaiters.size > 0
+            || Date.now() - state.lastClientPollAt < CLIENT_READY_WINDOW_MS,
           lastAckAction: state.lastAckAction ?? null,
           lastAckAt: state.lastAckAt || null,
         });
@@ -530,19 +582,29 @@ export function apply(ctx, config = {}) {
         state.lastClientPollAt = Date.now();
         const url = new URL(req.url ?? "/", "http://127.0.0.1");
         const clientId = url.searchParams.get("client") ?? undefined;
-        const now = Date.now();
-        const commands = [];
-        const keep = [];
-        for (const command of state.pending) {
-          if (now - command.at >= 15_000) continue;
-          if (typeof command.targetClientId === "string" && command.targetClientId !== clientId) {
-            keep.push(command);
-            continue;
-          }
-          commands.push(command);
+        const commands = takePendingCommands(clientId);
+        const requestedWait = Number.parseInt(url.searchParams.get("wait") ?? "0", 10);
+        const wait = Number.isFinite(requestedWait)
+          ? Math.min(Math.max(requestedWait, 0), 25_000)
+          : 0;
+        if (commands.length > 0 || wait <= 0 || clientId === undefined) {
+          sendJSON(res, 200, { ok: true, commands });
+          return;
         }
-        state.pending = keep;
-        sendJSON(res, 200, { ok: true, commands });
+
+        const waiter = { clientId, res, done: false, timer: undefined };
+        let set = state.pendingWaiters.get(clientId);
+        if (!set) {
+          set = new Set();
+          state.pendingWaiters.set(clientId, set);
+        }
+        set.add(waiter);
+        waiter.timer = setTimeout(() => finishWaiter(waiter, []), wait);
+        res.on("close", () => {
+          if (waiter.done) return;
+          waiter.done = true;
+          detachWaiter(waiter);
+        });
       });
 
       route("ack", async (req, res) => {
@@ -568,6 +630,10 @@ export function apply(ctx, config = {}) {
       if (typeof httpCtx.effect === "function") {
         httpCtx.effect(() => {
           return () => {
+            for (const set of [...state.pendingWaiters.values()]) {
+              for (const waiter of [...set]) finishWaiter(waiter, []);
+            }
+            state.pendingWaiters.clear();
             for (const dispose of disposers) {
               try {
                 dispose();

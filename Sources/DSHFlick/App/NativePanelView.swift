@@ -21,7 +21,7 @@ struct NativePanelView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
             primaryActions
-            if !model.pendingApprovals.isEmpty {
+            if !model.pendingApprovals.isEmpty || model.approvalNotice != nil {
                 approvalSection
             }
             recentSection
@@ -108,34 +108,73 @@ struct NativePanelView: View {
 
     private var approvalSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(NativeL10n.pendingApprovals)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text("\(model.pendingApprovals.count)")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(Color.orange))
-                Spacer()
+            if let notice = model.approvalNotice {
+                approvalNoticeRow(notice)
             }
 
-            ScrollView {
-                VStack(spacing: NativePanelModel.approvalCardSpacing) {
-                    ForEach(model.pendingApprovals) { approval in
-                        ApprovalRow(
-                            approval: approval,
-                            isAnswering: model.answeringApprovalIDs.contains(approval.id),
-                            onAllow: { onApprovalAnswer(approval, .allow) },
-                            onReject: { onApprovalAnswer(approval, .reject) },
-                            onDetails: { onApprovalDetails(approval) }
-                        )
+            if !model.pendingApprovals.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text(NativeL10n.pendingApprovals)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Text("\(model.pendingApprovals.count)")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.orange))
+                    Spacer()
+                }
+
+                ScrollView {
+                    VStack(spacing: NativePanelModel.approvalCardSpacing) {
+                        ForEach(model.pendingApprovals) { approval in
+                            ApprovalRow(
+                                approval: approval,
+                                isAnswering: model.answeringApprovalIDs.contains(approval.id),
+                                onAllow: { onApprovalAnswer(approval, .allow) },
+                                onReject: { onApprovalAnswer(approval, .reject) },
+                                onDetails: { onApprovalDetails(approval) }
+                            )
+                        }
                     }
                 }
+                .frame(height: model.approvalListHeight)
             }
-            .frame(height: model.approvalListHeight)
         }
+    }
+
+    private func approvalNoticeRow(_ notice: NativeApprovalNotice) -> some View {
+        let icon: String
+        let color: Color
+        switch notice.kind {
+        case .progress:
+            icon = "hourglass"
+            color = .orange
+        case .success:
+            icon = "checkmark.circle.fill"
+            color = .green
+        case .error:
+            icon = "exclamationmark.triangle.fill"
+            color = .red
+        }
+        return HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .semibold))
+            Text(notice.message)
+                .font(.system(size: 10.5))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(color.opacity(0.08))
+        )
+        .help(notice.message)
     }
 
     // MARK: - Recent sessions

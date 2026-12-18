@@ -199,15 +199,17 @@ handled without any setup.
 | `GET /dsh-flick/api/ping` | bridge health and page heartbeat |
 | `GET /dsh-flick/api/recent?limit=5` | recent sessions from `ctx.sessionQuery` |
 | `POST /dsh-flick/api/action` | queue `new-session` / `open-session` |
-| `GET /dsh-flick/api/pending` | page polls queued commands |
+| `GET /dsh-flick/api/pending` | page long-polls queued commands |
 | `POST /dsh-flick/api/ack` | page reports a command ran |
 | `POST /dsh-flick/api/approvals/sync` | page mirrors its pending approvals |
 | `GET /dsh-flick/api/approvals` | pending approvals and the auto-open setting |
 | `POST /dsh-flick/api/approval-answer` | queue an allow / reject decision for the page |
 
 The page half calls `ctx.uiWorkspace.startSession()` / `openSession(id)` and mirrors
-`ctx.uiSession.sessionStatus.pendingInteraction`. The listener is loopback-only, and requests are
-checked against the DSH browser credential when the connection service is available.
+`ctx.uiSession.sessionStatus.pendingInteraction`. It long-polls `/pending` (holding a request for up
+to 20 s) so a menu bar answer still reaches a hidden DSH window whose timers Chromium has throttled.
+The listener is loopback-only, and requests are checked against the DSH browser credential when the
+connection service is available.
 
 The plugin starts `resources/DSH Flick.app --managed --native-menu` with a stdin pipe held open. The
 app exits when the pipe closes or the DSH host process disappears.

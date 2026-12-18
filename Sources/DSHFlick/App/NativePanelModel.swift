@@ -95,6 +95,22 @@ struct NativeRecentSession: Identifiable, Equatable {
     }
 }
 
+/// Short-lived acknowledgement shown where the approval cards live.
+///
+/// Answering an approval is asynchronous (the request is delivered to the DSH
+/// page through the bridge), so the card is removed optimistically and this
+/// notice tells the user what happened until the bridge confirms it.
+enum NativeApprovalNoticeKind: Equatable {
+    case progress
+    case success
+    case error
+}
+
+struct NativeApprovalNotice: Equatable {
+    let kind: NativeApprovalNoticeKind
+    let message: String
+}
+
 /// Observable view state for the native panel.
 ///
 /// `NativeMenuController` owns this and is the only writer; SwiftUI observes
@@ -105,6 +121,7 @@ final class NativePanelModel: ObservableObject {
     @Published var pendingApprovals: [NativePendingApproval] = []
     @Published var autoOpenApprovals = true
     @Published var answeringApprovalIDs: Set<String> = []
+    @Published var approvalNotice: NativeApprovalNotice?
     @Published var bridgeReady = false
     @Published var loadingRecent = false
     @Published var isManaged = false
@@ -117,6 +134,7 @@ final class NativePanelModel: ObservableObject {
     static let approvalCardHeight: CGFloat = 108
     static let approvalCardSpacing: CGFloat = 8
     static let approvalSectionGap: CGFloat = 12
+    static let approvalNoticeHeight: CGFloat = 28
 
     var approvalListHeight: CGFloat {
         guard !pendingApprovals.isEmpty else { return 0 }
@@ -129,9 +147,15 @@ final class NativePanelModel: ObservableObject {
     }
 
     var panelHeight: CGFloat {
-        guard !pendingApprovals.isEmpty else { return Self.basePanelHeight }
-        let wanted = Self.basePanelHeight + Self.approvalSectionGap
-            + Self.approvalHeaderHeight + 6 + approvalListHeight
+        let hasApprovals = !pendingApprovals.isEmpty
+        let hasNotice = approvalNotice != nil
+        guard hasApprovals || hasNotice else { return Self.basePanelHeight }
+        var wanted = Self.basePanelHeight + Self.approvalSectionGap
+        if hasNotice { wanted += Self.approvalNoticeHeight }
+        if hasApprovals {
+            if hasNotice { wanted += 6 }
+            wanted += Self.approvalHeaderHeight + 6 + approvalListHeight
+        }
         return min(wanted, Self.maxPanelHeight)
     }
 

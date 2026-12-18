@@ -19,8 +19,7 @@ window.__ModuleLoader__.load({
       inject: ["uiWorkspace", "uiSession", "uiSession.sessionStatus", "sessions"],
       apply(ctx) {
         let disposed = false;
-        let timer;
-        let inFlight = false;
+        let pollAbort;
 
         const clientId = (() => {
           const storageKey = "dsh-flick-client-id";
@@ -45,7 +44,6 @@ window.__ModuleLoader__.load({
           return generated;
         })();
 
-        let syncTimer;
         let syncAgain = false;
         let syncing = false;
         let lastSyncedPayload;
@@ -110,11 +108,10 @@ window.__ModuleLoader__.load({
 
         const scheduleSync = () => {
           if (disposed) return;
-          if (syncTimer !== undefined) clearTimeout(syncTimer);
-          syncTimer = setTimeout(() => {
-            syncTimer = undefined;
-            void syncNow();
-          }, 150);
+          // The status subscription fires from a Remote Event (network), not
+          // from a timer. Sync immediately: Chromium heavily throttles timers
+          // in a hidden window, which must not delay a pending approval.
+          void syncNow();
         };
 
         const syncNow = async (force = false) => {
@@ -140,7 +137,7 @@ window.__ModuleLoader__.load({
             syncing = false;
             if (syncAgain) {
               syncAgain = false;
-              scheduleSync();
+              void syncNow();
             }
           }
         };
@@ -210,26 +207,44 @@ window.__ModuleLoader__.load({
           }
         };
 
-        const poll = async () => {
-          if (disposed || inFlight) return;
-          inFlight = true;
+        const pollOnce = async () => {
+          const controller = new AbortController();
+          pollAbort = controller;
           try {
             const response = await fetch(
-              `/dsh-flick/api/pending?client=${encodeURIComponent(clientId)}`,
+              // Long-poll: the Host holds this request until a command can be
+              // delivered (or the wait expires). Network completion resumes
+              // the page even when a hidden window has its timers throttled.
+              `/dsh-flick/api/pending?client=${encodeURIComponent(clientId)}&wait=20000`,
               {
                 cache: "no-store",
                 headers: { Accept: "application/json" },
+                signal: controller.signal,
               }
             );
-            if (!response.ok) return;
+            if (!response.ok) return false;
             const data = await response.json();
             for (const command of data?.commands ?? []) {
               await execute(command);
             }
+            return true;
           } catch {
-            // The Host may still be starting up or reloading; retry next tick.
+            // The Host may still be starting up, or the component is disposed.
+            return false;
           } finally {
-            inFlight = false;
+            if (pollAbort === controller) pollAbort = undefined;
+          }
+        };
+
+        const pollLoop = async () => {
+          while (!disposed) {
+            const ok = await pollOnce();
+            if (disposed) break;
+            if (!ok) {
+              // Backoff is only for failures (e.g. the Host is restarting).
+              // A successful long-poll is immediately renewed.
+              await new Promise((resolve) => setTimeout(resolve, 1500));
+            }
           }
         };
 
@@ -247,17 +262,15 @@ window.__ModuleLoader__.load({
           void syncNow(true);
           const syncInterval = setInterval(() => {
             void syncNow();
-          }, 2000);
+          }, 5000);
 
-          poll();
-          timer = setInterval(poll, 700);
+          void pollLoop();
 
           ctx.effect(() => {
             return () => {
               disposed = true;
-              if (timer !== undefined) clearInterval(timer);
               clearInterval(syncInterval);
-              if (syncTimer !== undefined) clearTimeout(syncTimer);
+              if (pollAbort !== undefined) pollAbort.abort();
               if (typeof unsubscribe === "function") unsubscribe();
             };
           }, "dsh-flick: bridge polling");

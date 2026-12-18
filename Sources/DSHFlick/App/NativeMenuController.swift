@@ -16,7 +16,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
     private static func debug(_ message: @autoclosure () -> String) {
         guard debugEnabled else { return }
-        let line = "[NativeMenu] \(message())\n"
+        let line = "[NativeMenu \(Date().timeIntervalSince1970)] \(message())\n"
         FileHandle.standardError.write(Data(line.utf8))
     }
 
@@ -43,6 +43,9 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
     private var approvalsGeneration = 0
     private var approvalsInFlight = false
     private var approvalTimer: Timer?
+    private var approvalResolutionTimer: Timer?
+    private var approvalDecisions: [String: NativeApprovalDecision] = [:]
+    private var approvalNoticeToken = UUID()
     private var badgeView: ApprovalBadgeView?
     private var lastAutoOpenedApprovalIDs: Set<String> = []
     private var activateOnNextShow = true
@@ -72,6 +75,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
     deinit {
         approvalTimer?.invalidate()
+        approvalResolutionTimer?.invalidate()
         if let escapeKeyMonitor {
             NSEvent.removeMonitor(escapeKeyMonitor)
         }
@@ -331,6 +335,11 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
             approvalsGeneration += 1
             model.pendingApprovals = []
             model.answeringApprovalIDs = []
+            approvalDecisions.removeAll()
+            approvalResolutionTimer?.invalidate()
+            approvalResolutionTimer = nil
+            approvalNoticeToken = UUID()
+            model.approvalNotice = nil
             updateApprovalBadge()
             updatePanelSize()
         }
@@ -462,13 +471,35 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
 
     private func applyApprovals(_ items: [BridgeApprovalItem], autoOpen: Bool) {
         let mapped = items.map(NativePendingApproval.init)
+        let allIDs = Set(mapped.map(\.id))
+        let visible = mapped.filter { !model.answeringApprovalIDs.contains($0.id) }
+        let visibleIDs = Set(visible.map(\.id))
         let previousIDs = Set(model.pendingApprovals.map(\.id))
-        let currentIDs = Set(mapped.map(\.id))
-        let newIDs = currentIDs.subtracting(previousIDs)
+        let newIDs = visibleIDs.subtracting(previousIDs)
+        Self.debug("apply: all=\(allIDs.count) answering=\(model.answeringApprovalIDs.count) pendingBefore=\(previousIDs.count)")
 
-        model.pendingApprovals = mapped
+        // An optimistic answer hides its card immediately. Only when the
+        // bridge no longer lists that approval do we report the confirmed
+        // result to the user.
+        let finishedIDs = model.answeringApprovalIDs.subtracting(allIDs)
+        if !finishedIDs.isEmpty {
+            Self.debug("apply: finished=\(finishedIDs.count) decisions=\(approvalDecisions.count)")
+            model.answeringApprovalIDs.subtract(finishedIDs)
+            for id in finishedIDs {
+                guard let decision = approvalDecisions.removeValue(forKey: id) else { continue }
+                if model.answeringApprovalIDs.isEmpty {
+                    showApprovalNotice(
+                        .success,
+                        decision == .allow ? NativeL10n.approvalAllowed : NativeL10n.approvalRejected,
+                        autoHide: 2.5
+                    )
+                }
+            }
+        }
+
+        model.pendingApprovals = visible
         model.autoOpenApprovals = autoOpen
-        model.answeringApprovalIDs.formIntersection(currentIDs)
+        model.answeringApprovalIDs.formIntersection(allIDs)
         updateApprovalBadge()
         updatePanelSize()
 
@@ -483,7 +514,7 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
               !DSHDesktop.hasVisibleWindow
         else { return }
 
-        lastAutoOpenedApprovalIDs.formUnion(currentIDs)
+        lastAutoOpenedApprovalIDs.formUnion(visibleIDs)
         // Approval pop-ups are interactive: activating the accessory app makes
         // the panel key so the first click on Allow/Reject is honored.
         showPanel(activating: true)
@@ -511,7 +542,19 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
             return
         }
 
+        // Give the click an immediate, visible result. The remainder of the
+        // round trip (page poll -> PendingApproval.answer -> ack) runs behind
+        // the notice and is confirmed by the fast bridge refresh below.
         model.answeringApprovalIDs.insert(approval.id)
+        approvalDecisions[approval.id] = decision
+        model.pendingApprovals.removeAll { $0.id == approval.id }
+        showApprovalNotice(
+            .progress,
+            decision == .allow ? NativeL10n.approvalAllowing : NativeL10n.approvalRejecting
+        )
+        startApprovalResolutionPolling()
+        Self.debug("answer: sent queued request id=\(approval.id)")
+
         let decisionValue = decision == .allow ? "allowed-once" : "rejected"
         Task {
             do {
@@ -520,23 +563,70 @@ final class NativeMenuController: NSObject, DSHFlickUI, NSPopoverDelegate {
                     decision: decisionValue,
                     clientId: approval.clientId
                 )
-                await MainActor.run {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                        self?.model.answeringApprovalIDs.remove(approval.id)
-                        self?.refreshApprovals()
-                    }
-                }
+                Self.debug("answer: HTTP accepted id=\(approval.id)")
             } catch {
                 await MainActor.run {
+                    Self.debug("answer: HTTP failed id=\(approval.id) \(error.localizedDescription)")
                     self.model.answeringApprovalIDs.remove(approval.id)
+                    self.approvalDecisions.removeValue(forKey: approval.id)
                     if let apiError = error as? BridgeAPIError, case .http(409) = apiError {
-                        self.refreshApprovals()
-                        return
+                        self.showApprovalNotice(.progress, NativeL10n.approvalStale, autoHide: 2.5)
+                    } else {
+                        self.showApprovalNotice(.error, NativeL10n.approvalSubmitFailed, autoHide: 4)
                     }
-                    self.showError(error.localizedDescription)
                     self.refreshApprovals()
                 }
             }
+        }
+    }
+
+    /// Poll faster while an optimistic answer waits for the page to confirm it.
+    private func startApprovalResolutionPolling() {
+        approvalResolutionTimer?.invalidate()
+        let startedAt = Date()
+        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            if self.model.answeringApprovalIDs.isEmpty || Date().timeIntervalSince(startedAt) > 4 {
+                Self.debug("resolution: stop answering=\(self.model.answeringApprovalIDs.count)")
+                timer.invalidate()
+                if self.approvalResolutionTimer === timer {
+                    self.approvalResolutionTimer = nil
+                }
+                if !self.model.answeringApprovalIDs.isEmpty {
+                    // No confirmation arrived: put the card back in line with
+                    // the bridge state instead of pretending it succeeded.
+                    self.model.answeringApprovalIDs.removeAll()
+                    self.approvalDecisions.removeAll()
+                    self.showApprovalNotice(.error, NativeL10n.approvalUnconfirmed, autoHide: 4)
+                    self.refreshApprovals()
+                }
+                return
+            }
+            Self.debug("resolution: tick answering=\(self.model.answeringApprovalIDs.count)")
+            self.refreshApprovals()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        approvalResolutionTimer = timer
+    }
+
+    private func showApprovalNotice(
+        _ kind: NativeApprovalNoticeKind,
+        _ message: String,
+        autoHide: TimeInterval? = nil
+    ) {
+        approvalNoticeToken = UUID()
+        let token = approvalNoticeToken
+        Self.debug("notice: kind=\(kind) \(message)")
+        model.approvalNotice = NativeApprovalNotice(kind: kind, message: message)
+        updatePanelSize()
+        guard let autoHide else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + autoHide) { [weak self] in
+            guard let self, self.approvalNoticeToken == token else { return }
+            self.model.approvalNotice = nil
+            self.updatePanelSize()
         }
     }
 

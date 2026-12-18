@@ -175,14 +175,15 @@ DSH Flick 不修改 DeepSeek Harness，也不实现自己的聊天协议。它�
 | `GET /dsh-flick/api/ping` | 桥接健康检查与页面心跳 |
 | `GET /dsh-flick/api/recent?limit=5` | 通过 `ctx.sessionQuery` 读取最近会话 |
 | `POST /dsh-flick/api/action` | 排队 `new-session` / `open-session` |
-| `GET /dsh-flick/api/pending` | 页面轮询待执行的命令 |
+| `GET /dsh-flick/api/pending` | 页面长轮询待执行的命令 |
 | `POST /dsh-flick/api/ack` | 页面回报命令已执行 |
 | `POST /dsh-flick/api/approvals/sync` | 页面同步当前待审批 |
 | `GET /dsh-flick/api/approvals` | 待审批列表与自动弹出设置 |
 | `POST /dsh-flick/api/approval-answer` | 为页面排队一次允许 / 拒绝 |
 
 页面一侧调用 `ctx.uiWorkspace.startSession()` / `openSession(id)`，并同步
-`ctx.uiSession.sessionStatus.pendingInteraction`。监听只在回环地址上；连接服务可用时，请求会用 DSH 的浏览器凭证校验。
+`ctx.uiSession.sessionStatus.pendingInteraction`。它用长轮询（每个请求最多等待 20 秒）获取
+`/pending`，这样即使 DSH 窗口已隐藏、Chromium 节流了定时器，菜单栏提交的审批仍能送达。监听只在回环地址上；连接服务可用时，请求会用 DSH 的浏览器凭证校验。
 
 插件以 `resources/DSH Flick.app --managed --native-menu` 启动应用，并保持一个 stdin 管道。管道关闭或 DSH 宿主进程消失时，应用自动退出。
 </details>
