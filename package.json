@@ -1,6 +1,6 @@
 {
   "name": "dsh-flick",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "DSH Flick — macOS menu bar companion for DeepSeek Harness: quick open, recent sessions, and pending permission approvals.",
   "type": "module",
   "license": "MIT",

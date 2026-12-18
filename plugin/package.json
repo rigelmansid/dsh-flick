@@ -1,6 +1,6 @@
 {
   "name": "dsh-flick",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "DeepSeek Harness menu bar companion for macOS: open the app, start a session, jump to recent sessions, and approve pending permissions.",
   "type": "module",
   "license": "MIT",

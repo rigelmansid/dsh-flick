@@ -35,9 +35,12 @@ Full documentation, screenshots and the standalone app:
 - Several sessions waiting at once stack vertically; the panel grows to a cap,
   then scrolls
 - A red count badge stays on the icon while anything is pending
-- The automatic approval panel never activates the app or takes keyboard focus.
-  It stays until you decide; three seconds after your answer it closes if no
-  decisions remain, and stays open when a new pending request exists
+- The approval panel never activates the app or takes keyboard focus. It stays
+  until you decide; three seconds after your answer it closes if no decisions
+  remain, and stays open when a new pending request exists. Opened manually
+  with nothing pending, it also closes after three seconds unless a new request
+  arrives. Hovering over the panel keeps it open; the three-second countdown
+  starts again when the pointer leaves
 
 **Sessions**
 - **Open DeepSeek Harness**: bring the main window forward

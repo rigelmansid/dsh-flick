@@ -64,7 +64,10 @@ final class NativeMenuController: NSObject, DSHFlickUI {
     private var approvalNoticeToken = UUID()
     private var badgeView: ApprovalBadgeView?
     private var lastAutoOpenedApprovalIDs: Set<String> = []
-    private var approvalDismissToken = UUID()
+    private var panelDismissToken = UUID()
+    private var panelHoverTimer: Timer?
+    private var isPointerInsidePanel = false
+    private static let panelDismissDelay: TimeInterval = 3
 
     // MARK: - Lifecycle
 
@@ -92,6 +95,7 @@ final class NativeMenuController: NSObject, DSHFlickUI {
     deinit {
         approvalTimer?.invalidate()
         approvalResolutionTimer?.invalidate()
+        panelHoverTimer?.invalidate()
         if let escapeKeyMonitor {
             NSEvent.removeMonitor(escapeKeyMonitor)
         }
@@ -215,28 +219,85 @@ final class NativeMenuController: NSObject, DSHFlickUI {
         panel.alphaValue = 1
         panel.orderFrontRegardless()
         Self.debug("showPanel: after show visible=\(panel.isVisible) window=\(String(describing: panel))")
+        startPanelHoverTracking()
+        // A panel opened just to look should not stay on screen forever. The
+        // check below is paused while the pointer is over the panel, and leaves
+        // it open when an approval is pending or arrives during the grace period.
+        schedulePanelDismissCheck()
     }
 
     private func closePanel() {
+        stopPanelHoverTracking()
         guard panel.isVisible else { return }
         panel.orderOut(nil)
         lastPanelCloseDate = Date()
-        approvalDismissToken = UUID()
+        panelDismissToken = UUID()
         Self.debug("closePanel")
     }
 
-    /// After a decision, leave the panel up for three seconds so the result is
-    /// readable. If another decision is pending then, keep it there; the next
-    /// click starts a new three-second grace period. Otherwise close it.
-    private func scheduleApprovalDismissCheck() {
+    /// Give the panel three seconds after opening or answering a decision so
+    /// the result is readable. If anything is still pending then, keep it
+    /// there; the next click starts a new three-second grace period.
+    /// Otherwise close it.
+    private func schedulePanelDismissCheck() {
         let token = UUID()
-        approvalDismissToken = token
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            guard let self, self.approvalDismissToken == token, self.panel.isVisible else { return }
+        panelDismissToken = token
+        if panelContainsPointer() {
+            isPointerInsidePanel = true
+            Self.debug("dismiss: paused; pointer inside panel")
+            return
+        }
+        isPointerInsidePanel = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.panelDismissDelay) { [weak self] in
+            guard let self, self.panelDismissToken == token, self.panel.isVisible else { return }
+            if self.panelContainsPointer() {
+                self.isPointerInsidePanel = true
+                self.panelDismissToken = UUID()
+                Self.debug("dismiss: paused at deadline; pointer inside panel")
+                return
+            }
             if self.model.pendingApprovals.isEmpty && self.model.answeringApprovalIDs.isEmpty {
                 self.closePanel()
             }
         }
+    }
+
+    /// Keep the auto-dismiss countdown suspended while the pointer is over the
+    /// panel. When it leaves, start a fresh three-second grace period.
+    private func startPanelHoverTracking() {
+        panelHoverTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.refreshPanelHoverState()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        panelHoverTimer = timer
+    }
+
+    private func stopPanelHoverTracking() {
+        panelHoverTimer?.invalidate()
+        panelHoverTimer = nil
+        isPointerInsidePanel = false
+    }
+
+    private func refreshPanelHoverState() {
+        guard panel.isVisible else {
+            stopPanelHoverTracking()
+            return
+        }
+        let inside = panelContainsPointer()
+        guard inside != isPointerInsidePanel else { return }
+        isPointerInsidePanel = inside
+        if inside {
+            panelDismissToken = UUID()
+            Self.debug("hover: pointer entered panel; auto-dismiss paused")
+        } else {
+            Self.debug("hover: pointer left panel; auto-dismiss in \(Self.panelDismissDelay)s")
+            schedulePanelDismissCheck()
+        }
+    }
+
+    private func panelContainsPointer() -> Bool {
+        panel.frame.contains(NSEvent.mouseLocation)
     }
 
     /// Screen rectangle the panel should hang below.
@@ -495,7 +556,7 @@ final class NativeMenuController: NSObject, DSHFlickUI {
                         decision == .allow ? NativeL10n.approvalAllowed : NativeL10n.approvalRejected,
                         autoHide: 2.5
                     )
-                    scheduleApprovalDismissCheck()
+                    schedulePanelDismissCheck()
                 }
             }
         }
@@ -562,7 +623,7 @@ final class NativeMenuController: NSObject, DSHFlickUI {
         )
         startApprovalResolutionPolling()
         Self.debug("answer: sent queued request id=\(approval.id)")
-        scheduleApprovalDismissCheck()
+        schedulePanelDismissCheck()
 
         let decisionValue = decision == .allow ? "allowed-once" : "rejected"
         Task {
@@ -611,7 +672,7 @@ final class NativeMenuController: NSObject, DSHFlickUI {
                     self.approvalDecisions.removeAll()
                     self.showApprovalNotice(.error, NativeL10n.approvalUnconfirmed, autoHide: 4)
                     self.refreshApprovals()
-                    self.scheduleApprovalDismissCheck()
+                    self.schedulePanelDismissCheck()
                 }
                 return
             }
