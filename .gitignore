@@ -9,3 +9,7 @@ plugin/node_modules/
 !docs/images/*.png
 !assets/*.png
 private-notes.md
+
+# .NET build outputs (Windows companion)
+windows/**/bin/
+windows/**/obj/

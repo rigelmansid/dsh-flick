@@ -2,12 +2,15 @@
 
 **Approve DeepSeek Harness permissions from any window.**
 
-A small macOS menu bar companion for DeepSeek Harness. When DSH asks for a
-permission while its window is out of sight, the request shows up in the menu
-bar, and one click answers it. The plugin starts the menu bar app with DSH and
-stops it when DSH quits.
+A small menu bar / system tray companion for DeepSeek Harness on macOS and
+Windows 10. When DSH asks for a permission while its window is out of sight, the
+request shows up in the menu bar or system tray, and one click answers it. The
+plugin starts the native companion with DSH and stops it when DSH quits.
 
-Full documentation, screenshots and the standalone app:
+See [README.WINDOWS.md](../README.WINDOWS.md) for the Windows requirements,
+installation and differences.
+
+Full documentation, screenshots and the macOS standalone app:
 <https://github.com/rigelmansid/dsh-flick>
 
 > Unofficial personal project, not affiliated with DeepSeek. The icons are
@@ -47,8 +50,9 @@ Full documentation, screenshots and the standalone app:
 - **New session**: start one in the current or most recent workspace and open it
 - **Recent sessions**: the five latest top-level sessions, one click to jump
 
-**Menu bar**
-- **⌥⌘D** shows or hides the panel from any app
+**Menu bar / system tray**
+- **⌥⌘D** (macOS) or **Ctrl+Alt+D** (Windows) shows or hides the panel from any app
+- Windows 10 / 11 x64 is supported by the bundled native tray app (see the [Windows guide](../README.WINDOWS.md))
 - The header shows the connection state and the loopback port DSH is using
 - **Hide icon** removes it for this DSH run; it returns next time DSH starts
 
@@ -64,14 +68,16 @@ Use the **Plugins** panel in the left sidebar of the DSH main window to enable,
 disable or remove DSH Flick, then restart DSH once. **Settings → Built-in
 plugins** is a read-only list: it shows `已启用 / 运行中` but has no toggle.
 
-If the standalone `~/Applications/DSH Flick.app` is running when the plugin
+If the macOS standalone `~/Applications/DSH Flick.app` is running when the plugin
 starts, the plugin's copy exits at once (one instance at a time). Quit the
-standalone app and restart DSH to switch to plugin mode.
+standalone app and restart DSH to switch to plugin mode. Windows has no
+standalone app; the tray process exists only in plugin mode.
 
 ## Requirements
 
-- macOS 14 or later (universal arm64 + x86_64 build)
-- DeepSeek Harness desktop, `0.2.2-rc.5` or later
+- macOS 14 or later (universal arm64 + x86_64 build), or Windows 10 / 11 x64
+- Windows needs .NET Framework 4.8 (included in current Windows 10)
+- DeepSeek Harness desktop, `0.2.2-rc.5` or later, below `0.4.0`
 - No Accessibility, Input Monitoring or Screen Recording permission
 
 ## Limitations
@@ -85,15 +91,18 @@ standalone app and restart DSH to switch to plugin mode.
 - **Tied to DSH internals.** A DSH upgrade may change the client services or
   route forwarding; if the bridge is unavailable, the panel falls back to
   open + status.
-- **A separate process.** The menu bar app runs on its own; DSH only manages its
+- **A separate process.** The menu bar / tray app runs on its own; DSH only manages its
   lifetime.
+- **Windows:** plugin mode only; the tray app is a small .NET Framework 4.8 WinForms
+  executable (no console window, no installer).
 
 ## How it works
 
-The plugin starts `resources/DSH Flick.app --managed --native-menu` and holds a
-stdin pipe open. The app exits when the pipe closes or the DSH host process
-disappears, so quitting DSH, disabling the plugin or a crash removes the icon
-without leaving anything behind.
+The plugin starts `resources/DSH Flick.app --managed --native-menu` on macOS,
+or `resources/win-x64/DSHFlick.exe --managed --native-menu` on Windows, and
+holds a stdin pipe open. The companion exits when the pipe closes or the DSH
+host process disappears, so quitting DSH, disabling the plugin or a crash
+removes the icon without leaving anything behind.
 
 The native panel talks to the plugin over a loopback-only bridge:
 
@@ -119,11 +128,12 @@ the DSH browser credential when the connection service is available.
 From the repository root:
 
 ```sh
-./scripts/build-plugin.sh              # native build
+./scripts/build-plugin.sh              # macOS native build
 ./scripts/build-plugin.sh --universal  # arm64 + x86_64 for release
+./scripts/build-windows.sh             # Windows x64 app (needs the .NET SDK)
 ```
 
-This builds the app and copies `dist/DSH Flick.app` into `plugin/resources/`.
+These build the apps and copy them into `plugin/resources/` (Windows: `plugin/resources/win-x64/`).
 A plugin installed from a local folder is linked to it, so don't move or delete
 the checkout.
 

@@ -7,6 +7,7 @@
 #
 # Usage:
 #   ./scripts/build-plugin.sh              # build app + copy into plugin/resources
+#   (run scripts/build-windows.sh separately to stage the Windows x64 exe)
 #   ./scripts/build-plugin.sh --debug      # faster debug build
 #   ./scripts/build-plugin.sh --universal  # arm64 + x86_64 distribution build
 set -euo pipefail

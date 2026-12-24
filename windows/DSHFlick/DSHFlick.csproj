@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AutoScaleMode>None</AutoScaleMode>
+    <RootNamespace>DSHFlick</RootNamespace>
+    <AssemblyName>DSHFlick</AssemblyName>
+    <Product>DSH Flick</Product>
+    <AssemblyTitle>DSH Flick</AssemblyTitle>
+    <Description>Windows 10 system tray companion for DeepSeek Harness</Description>
+    <Version>0.3.0</Version>
+    <AssemblyVersion>0.3.0.0</AssemblyVersion>
+    <FileVersion>0.3.0.0</FileVersion>
+    <ApplicationIcon>Assets\DSHFlick.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Deterministic>true</Deterministic>
+    <!-- No PDB/embedded source path: the shipped executable must not contain
+         the build machine's home path. Release binaries are built without debug info. -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);NU1900</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <EmbeddedResource Include="Assets\DSHFlick.ico" LogicalName="DSHFlick.Assets.DSHFlick.ico" />
+  </ItemGroup>
+</Project>

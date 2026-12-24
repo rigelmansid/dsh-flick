@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);NU1900</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="../DSHFlick/Core/Models.cs" Link="Core/Models.cs" />
+    <Compile Include="../DSHFlick/Core/MiniJson.cs" Link="Core/MiniJson.cs" />
+    <Compile Include="../DSHFlick/Core/NativeText.cs" Link="Core/NativeText.cs" />
+    <Compile Include="../DSHFlick/Core/DshDiscovery.cs" Link="Core/DshDiscovery.cs" />
+    <Compile Include="../DSHFlick/Core/BridgeClient.cs" Link="Core/BridgeClient.cs" />
+  </ItemGroup>
+</Project>

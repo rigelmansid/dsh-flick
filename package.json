@@ -1,7 +1,7 @@
 {
   "name": "dsh-flick",
-  "version": "0.2.4",
-  "description": "DSH Flick — macOS menu bar companion for DeepSeek Harness: quick open, recent sessions, and pending permission approvals.",
+  "version": "0.3.0",
+  "description": "DSH Flick — macOS menu bar and Windows 10 system tray companion for DeepSeek Harness: quick open, recent sessions, and pending permission approvals.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -12,7 +12,10 @@
     "dsh-plugin",
     "deepseek-harness",
     "macos",
+    "windows",
+    "windows-10",
     "menu-bar",
+    "system-tray",
     "approval",
     "sessions"
   ],
@@ -36,6 +39,7 @@
     "plugin/package.json",
     "README.md",
     "README.zh-CN.md",
+    "README.WINDOWS.md",
     "LICENSE",
     "docs"
   ],
@@ -43,7 +47,8 @@
     "bundle": {
       "patch": "./plugin/cordis.patch.yml",
       "platforms": [
-        "darwin"
+        "darwin",
+        "win32"
       ]
     },
     "client": {

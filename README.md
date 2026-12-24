@@ -6,11 +6,13 @@
 
 **Approve DeepSeek Harness permissions from any window.**
 
-A small macOS menu bar companion for DeepSeek Harness (DSH). When DSH asks for a permission while
-its window is out of sight, the request shows up in the menu bar, and one click answers it.
+A small menu bar / system tray companion for DeepSeek Harness (DSH). When DSH asks for a permission
+while its window is out of sight, the request shows up in the macOS menu bar or the Windows system
+tray, and one click answers it.
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)](#install)
 [![Universal](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-black)](#install)
+[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-0078D4?logo=windows&logoColor=white)](README.WINDOWS.md)
 [![Swift](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)](#development)
 [![DSH plugin](https://img.shields.io/badge/DSH-%E2%89%A5%200.2.2--rc.5-1f6feb)](#install)
 [![Release](https://img.shields.io/github/v/release/rigelmansid/dsh-flick)](https://github.com/rigelmansid/dsh-flick/releases/latest)
@@ -26,6 +28,12 @@ its window is out of sight, the request shows up in the menu bar, and one click 
 
 > Unofficial personal project, not affiliated with DeepSeek. The icons are original and contain no
 > DeepSeek artwork. See [Trademarks and thanks](#trademarks-and-thanks).
+
+> **Windows 10 support.** The same plugin package now ships a native Windows 10 / 11 x64 system tray
+> companion with approvals, recent sessions, the auto-popup panel and a **Ctrl+Alt+D** hotkey.
+> See the [Windows 10 guide](README.WINDOWS.md) for requirements, installation and limitations.
+> The macOS-specific sections below describe the macOS app; both platforms share the same Host
+> plugin, page half and loopback bridge.
 
 ---
 
@@ -73,7 +81,7 @@ its window is out of sight, the request shows up in the menu bar, and one click 
 
 ---
 
-## Two ways to run
+## Two ways to run (macOS)
 
 | | **Plugin mode** (recommended) | **Standalone app** |
 | --- | --- | --- |
@@ -91,7 +99,8 @@ The rest of this README is mostly about plugin mode. The standalone app is cover
 
 **Requires** macOS 14 or later and the DeepSeek Harness desktop app (`/Applications/DeepSeek Harness.app`),
 signed in at least once. Approvals need DSH `0.2.2-rc.5` or later; on older versions the approval
-section hides itself and everything else still works.
+section hides itself and everything else still works. For Windows 10 / 11 x64 requirements and
+installation, see the [Windows 10 guide](README.WINDOWS.md).
 
 ### As a DSH plugin
 
@@ -310,6 +319,7 @@ Command Line Tools are enough (`xcode-select --install`); Xcode and SwiftPM aren
 ./scripts/build.sh --universal         # arm64 + x86_64
 ./scripts/build-plugin.sh              # build and copy into plugin/resources/
 ./scripts/build-plugin.sh --universal  # universal plugin package for release
+./scripts/build-windows.sh              # Windows x64 tray app (needs the .NET SDK; see README.WINDOWS.md)
 ./scripts/run-dev.sh                   # debug build and launch
 ./scripts/make-icons.sh                # regenerate menu bar and app icons (needs Pillow)
 ```

@@ -23,7 +23,14 @@ import z from "@deepseek-ai/schemastery";
 
 const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url));
 const ROUTE_BASE = "/dsh-flick/api";
-const APP_RELATIVE = ["resources", "DSH Flick.app", "Contents", "MacOS", "DSHFlick"];
+const MAC_APP_RELATIVE = ["resources", "DSH Flick.app", "Contents", "MacOS", "DSHFlick"];
+const WIN_APP_RELATIVE = ["resources", "win-x64", "DSHFlick.exe"];
+
+function companionBinary() {
+  if (process.platform === "darwin") return { path: join(PACKAGE_DIR, ...MAC_APP_RELATIVE), label: "menu bar app" };
+  if (process.platform === "win32") return { path: join(PACKAGE_DIR, ...WIN_APP_RELATIVE), label: "Windows tray app" };
+  return undefined;
+}
 const RESTART_LIMIT = 3;
 const CLIENT_READY_WINDOW_MS = 5000;
 const QUEUE_LIMIT = 20;
@@ -45,7 +52,7 @@ export const Config = z.object({
     .boolean()
     .default(true)
     .description(
-      "当 DeepSeek Harness 主界面不可见时，收到新的权限审批请求就自动弹出菜单栏面板。关闭后只显示待审批角标，点击菜单栏图标查看。 / Automatically open the menu bar panel when a new approval arrives while DeepSeek Harness is not visible. When off, only the badge is shown."
+      "当 DeepSeek Harness 主界面不可见时，收到新的权限审批请求就自动弹出菜单栏（macOS）或系统托盘（Windows）面板。关闭后只显示待审批角标，点击图标查看。 / Automatically open the companion panel when a new approval arrives while DeepSeek Harness is not visible. When off, only the badge is shown."
     ),
 });
 
@@ -66,8 +73,6 @@ export function apply(ctx, config = {}) {
     lastAckAt: 0,
     language: undefined,
   };
-
-  const binaryPath = join(PACKAGE_DIR, ...APP_RELATIVE);
 
   function detectLocale() {
     try {
@@ -100,7 +105,7 @@ export function apply(ctx, config = {}) {
 
   state.language = detectLocale();
 
-  // ─── Managed menu bar process ──────────────────────────────────────────
+  // ─── Managed companion app process ──────────────────────────────────────────
 
   function log(message) {
     console.log(`[dsh-flick] ${message}`);
@@ -110,24 +115,49 @@ export function apply(ctx, config = {}) {
     console.warn(`[dsh-flick] ${message}`);
   }
 
+  // The Windows tray app can use the exact loopback origin when the web server
+  // is already present. It still probes listeners itself, so this is an
+  // optimisation rather than a requirement.
+  function webOriginHint() {
+    try {
+      const webServer = ctx.get("webServer");
+      if (webServer && typeof webServer.getOrigin === "function") {
+        const origin = webServer.getOrigin();
+        if (typeof origin === "string" && origin.startsWith("http://")) return origin;
+      }
+    } catch {
+      // The server may not have started yet.
+    }
+    return undefined;
+  }
+
   function spawnApp() {
     if (state.stopping) return;
-    if (!existsSync(binaryPath)) {
-      warn(`menu bar binary is missing: ${binaryPath}`);
+    const app = companionBinary();
+    if (app === undefined) {
+      warn(`no companion app is available for platform ${process.platform}; not starting one`);
+      return;
+    }
+    if (!existsSync(app.path)) {
+      warn(`${app.label} is missing: ${app.path}`);
       return;
     }
 
     const language = state.language;
-    const child = spawn(binaryPath, ["--managed", "--native-menu"], {
+    const origin = webOriginHint();
+    const child = spawn(app.path, ["--managed", "--native-menu"], {
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
       env: {
         ...process.env,
         DSH_FLICK_MANAGED: "1",
+        DSH_FLICK_PARENT_PID: String(process.pid),
         ...(language === undefined ? {} : { DSH_FLICK_LANGUAGE: language }),
+        ...(origin === undefined ? {} : { DSH_FLICK_WEB_URL: origin }),
       },
     });
     state.child = child;
-    log(`spawned menu bar app (pid ${child.pid ?? "?"})`);
+    log(`spawned ${app.label} (pid ${child.pid ?? "?"})`);
 
     const pipe = (stream, label) => {
       if (!stream) return;
@@ -142,19 +172,19 @@ export function apply(ctx, config = {}) {
     pipe(child.stderr, "app");
 
     child.on("error", (error) => {
-      warn(`menu bar app failed: ${String(error)}`);
+      warn(`companion app failed: ${String(error)}`);
     });
 
     child.on("exit", (code, signal) => {
       state.child = undefined;
       if (state.stopping) {
-        log("menu bar app exited during plugin teardown");
+        log("companion app exited during plugin teardown");
         return;
       }
       if (code === 0) {
         // Deliberate user action ("隐藏图标") or another instance already owns
         // the status item. Stay quiet until the next DSH launch.
-        log("menu bar app exited cleanly; not restarting");
+        log("companion app exited cleanly; not restarting");
         return;
       }
 
@@ -163,11 +193,11 @@ export function apply(ctx, config = {}) {
       state.lastRestartAt = now;
       state.restarts += 1;
       if (state.restarts > RESTART_LIMIT) {
-        warn(`menu bar app exited (code ${code ?? "?"}, signal ${signal ?? "?"}); restart limit reached`);
+        warn(`companion app exited (code ${code ?? "?"}, signal ${signal ?? "?"}); restart limit reached`);
         return;
       }
       const delay = Math.min(750 * state.restarts, 4000);
-      warn(`menu bar app exited (code ${code ?? "?"}, signal ${signal ?? "?"}); retrying in ${delay}ms`);
+      warn(`companion app exited (code ${code ?? "?"}, signal ${signal ?? "?"}); retrying in ${delay}ms`);
       state.restartTimer = setTimeout(() => {
         state.restartTimer = undefined;
         spawnApp();

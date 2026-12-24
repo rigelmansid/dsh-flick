@@ -6,10 +6,11 @@
 
 **不管在哪个窗口，轻点一下就批准 DeepSeek Harness 的权限请求。**
 
-一个轻量的 macOS 菜单栏小工具，配合 DeepSeek Harness（DSH）使用。DSH 窗口不在眼前时，它的权限请求会出现在菜单栏，点一下就能处理。
+一个轻量的菜单栏 / 系统托盘小工具，配合 DeepSeek Harness（DSH）使用。DSH 窗口不在眼前时，它的权限请求会出现在 macOS 菜单栏或 Windows 系统托盘，点一下就能处理。
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)](#安装)
 [![Universal](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-black)](#安装)
+[![Windows 10+](https://img.shields.io/badge/Windows-10%2B-0078D4?logo=windows&logoColor=white)](README.WINDOWS.md)
 [![Swift](https://img.shields.io/badge/Swift-5-F05138?logo=swift&logoColor=white)](#开发)
 [![DSH plugin](https://img.shields.io/badge/DSH-%E2%89%A5%200.2.2--rc.5-1f6feb)](#安装)
 [![Release](https://img.shields.io/github/v/release/rigelmansid/dsh-flick)](https://github.com/rigelmansid/dsh-flick/releases/latest)
@@ -24,6 +25,11 @@
 </p>
 
 > 非官方个人项目，与 DeepSeek 官方无关。图标为原创，不包含 DeepSeek 官方图形资产；详见[商标与致谢](#商标与致谢)。
+
+> **Windows 10 支持。** 同一份插件包现在也包含 Windows 10 / 11 x64 的原生系统托盘版：
+> 审批、最近会话、自动弹出面板，以及 **Ctrl+Alt+D** 热键。要求与安装见
+> [Windows 10 使用说明](README.WINDOWS.md)。下文主要按 macOS 界面说明，两个平台共用同一套
+> Host 插件、页面半边与环回桥。
 
 ---
 
@@ -63,7 +69,7 @@
 
 ---
 
-## 两种运行方式
+## 两种运行方式（macOS）
 
 | | **插件模式**（推荐） | **独立版** |
 | --- | --- | --- |
@@ -80,6 +86,7 @@
 
 **需要** macOS 14 或更高版本，以及至少登录过一次的 DeepSeek Harness 桌面版（`/Applications/DeepSeek Harness.app`）。
 审批功能需要 DSH `0.2.2-rc.5` 或更高版本；旧版本会自动隐藏审批区，其他功能照常可用。
+Windows 10 / 11 x64 的要求与安装见 [Windows 10 使用说明](README.WINDOWS.md)。
 
 ### 作为 DSH 插件安装
 
@@ -269,6 +276,7 @@ DSH Flick 不修改 DeepSeek Harness，也不实现自己的聊天协议。它�
 ./scripts/build.sh --universal         # arm64 + x86_64
 ./scripts/build-plugin.sh              # 构建并复制到 plugin/resources/
 ./scripts/build-plugin.sh --universal  # 发行用 universal 插件包
+./scripts/build-windows.sh              # Windows x64 托盘程序（需 .NET SDK，见 README.WINDOWS.md）
 ./scripts/run-dev.sh                   # 调试构建并启动
 ./scripts/make-icons.sh                # 重新生成菜单栏和应用图标（需要 Pillow）
 ```
