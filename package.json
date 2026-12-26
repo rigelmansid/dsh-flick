@@ -1,7 +1,7 @@
 {
   "name": "dsh-flick",
   "version": "0.3.0",
-  "description": "DSH Flick — macOS menu bar and Windows 10 system tray companion for DeepSeek Harness: quick open, recent sessions, and pending permission approvals.",
+  "description": "DSH Flick — macOS menu bar and Windows 10/11 system tray companion for DeepSeek Harness: quick open, recent sessions, and pending permission approvals.",
   "type": "module",
   "license": "MIT",
   "repository": {

@@ -2,11 +2,12 @@
 
 > [English summary](#english-summary) · [返回中文说明](README.zh-CN.md)
 
-DSH Flick 现在也支持 **Windows 10 / 11 x64**。同一份 DSH 插件包同时包含 macOS 菜单栏版和
+DSH Flick 支持 **Windows 10 / 11 x64**。同一份 DSH 插件包同时包含 macOS 菜单栏版和
 Windows 系统托盘版，功能一致：不用切回 DSH 窗口，就能查看并回答权限审批，也能打开主窗口、
 新建会话和跳转最近会话。
 
-这份文档讲 Windows。macOS 的用法见 [README.zh-CN.md](README.zh-CN.md) 或 [README.md](README.md)。
+两个平台的完整说明见 [README.zh-CN.md](README.zh-CN.md)（中文）和 [README.md](README.md)
+（English）。这份文档是 Windows 的详细说明和验证记录。
 
 ## Windows 上的样子
 
