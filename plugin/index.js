@@ -248,20 +248,10 @@ export function apply(ctx, config = {}) {
 
   // ─── Bridge routes ─────────────────────────────────────────────────────
 
-  // The routes are loopback-only by construction (the DSH web server binds a
-  // loopback literal). DSH 0.3 removed `connection.requestRejection`; its Web
-  // server now admits every named route itself (`required` by default, with the
-  // authenticated Peer passed to the handler). Keep the old check for DSH 0.2.x.
-  function authorized(req) {
-    const connection = ctx.get("connection");
-    if (!connection || typeof connection.requestRejection !== "function") return true;
-    try {
-      return connection.requestRejection({ headers: req.headers }) === undefined;
-    } catch (error) {
-      warn(`bridge auth check failed: ${String(error)}`);
-      return true;
-    }
-  }
+  // DSH's Web service admits named routes itself. Keep the bridge explicitly
+  // authenticated instead of inheriting the service's default auth policy:
+  // both the DSH page and the native companion authenticate with the normal
+  // browser credential before calling these loopback routes.
 
   function sendJSON(res, status, body) {
     if (res.writableEnded) return;
@@ -314,6 +304,7 @@ export function apply(ctx, config = {}) {
         top.map((record) => record.header.id)
       );
       for (const observation of observations) {
+        if (observation?.status !== "fulfilled") continue;
         const title = observation?.value?.title?.title;
         if (typeof title === "string" && title.trim() !== "") {
           titles.set(observation.sessionId, title);
@@ -482,6 +473,7 @@ export function apply(ctx, config = {}) {
             webServer.register({
               kind: "exact",
               path: `${ROUTE_BASE}/${path}`,
+              auth: "required",
               handler,
             })
           );
@@ -491,7 +483,6 @@ export function apply(ctx, config = {}) {
       };
 
       route("ping", (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         sendJSON(res, 200, {
           ok: true,
           version: VERSION,
@@ -507,7 +498,6 @@ export function apply(ctx, config = {}) {
       });
 
       route("recent", async (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         try {
           const url = new URL(req.url ?? "/", "http://127.0.0.1");
           const requested = Number.parseInt(url.searchParams.get("limit") ?? "5", 10);
@@ -521,7 +511,6 @@ export function apply(ctx, config = {}) {
       });
 
       route("approvals", (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         const items = pendingApprovalItems();
         sendJSON(res, 200, {
           ok: true,
@@ -532,7 +521,6 @@ export function apply(ctx, config = {}) {
       });
 
       route("approvals/sync", async (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         try {
           const body = await readJSON(req, 512 * 1024);
           const clientId = asString(body?.clientId, 200);
@@ -562,7 +550,6 @@ export function apply(ctx, config = {}) {
       });
 
       route("approval-answer", async (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         try {
           const body = await readJSON(req);
           const key = asString(body?.key, 300);
@@ -587,7 +574,6 @@ export function apply(ctx, config = {}) {
       });
 
       route("action", async (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         try {
           const body = await readJSON(req);
           const action = body?.action;
@@ -608,7 +594,6 @@ export function apply(ctx, config = {}) {
       });
 
       route("pending", (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         state.lastClientPollAt = Date.now();
         const url = new URL(req.url ?? "/", "http://127.0.0.1");
         const clientId = url.searchParams.get("client") ?? undefined;
@@ -638,7 +623,6 @@ export function apply(ctx, config = {}) {
       });
 
       route("ack", async (req, res) => {
-        if (!authorized(req)) return sendJSON(res, 401, { ok: false, message: "unauthorized" });
         try {
           const body = await readJSON(req);
           if (typeof body?.action === "string") state.lastAckAction = body.action;

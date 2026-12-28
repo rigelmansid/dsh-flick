@@ -24,7 +24,7 @@ DSH Flick 是 DeepSeek Harness（DSH）的菜单栏 / 系统托盘伴侣。DSH �
 
 ## 系统要求
 
-- DeepSeek Harness 桌面版 `0.2.2-rc.5` 或更高、低于 `0.4.0`，并且至少登录过一次
+- DeepSeek Harness 桌面版 `0.4.x`（最低 `0.4.0-rc.1`），并且至少登录过一次
 - macOS 14 或更高版本，或 Windows 10 / 11 x64（Windows 需要 .NET Framework 4.8）
 - 不需要管理员权限，也不需要辅助功能、输入监控或屏幕录制权限
 

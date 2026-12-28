@@ -91,7 +91,7 @@ macOS 和 Windows 都通过 DSH 插件运行；macOS 另有可选的独立版，
 
 ### 系统要求
 
-- DeepSeek Harness 桌面版 `0.2.2-rc.5` 或更高、低于 `0.4.0`，并且至少登录过一次
+- DeepSeek Harness 桌面版 `0.4.x`（最低 `0.4.0-rc.1`），并且至少登录过一次
 - macOS 14 或更高版本（Universal：Apple Silicon + Intel），或 Windows 10 / 11 x64
 - 仅 Windows：.NET Framework 4.8（当前 Windows 10 自带；更早的版本请先安装）
 - 不需要管理员权限，也不需要辅助功能、输入监控或屏幕录制权限
@@ -269,7 +269,7 @@ DSH Flick 不修改 DeepSeek Harness，也不实现自己的聊天协议。它�
 <details>
 <summary><b>面板里没出现审批</b></summary>
 
-- 审批需要 DSH `0.2.2-rc.5` 或更高版本。
+- 审批需要 DSH `0.4.x`（最低 `0.4.0-rc.1`）。
 - 关闭了自动弹出时，新请求只会加红色角标，点图标才能看到。
 - 和 DSH 一样，每个会话同时只显示一条待审批。
 - 审批状态来自打开的 DSH 页面；如果页面或窗口被关闭，重新打开该会话。

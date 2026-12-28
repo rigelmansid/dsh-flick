@@ -119,8 +119,7 @@ Windows has plugin mode only.
 
 ### Requirements
 
-- The DeepSeek Harness desktop app, from `0.2.2-rc.5` up to (but not including) `0.4.0`, signed in
-  at least once
+- The DeepSeek Harness desktop app, `0.4.0-rc.1` or later in the `0.4.x` line, signed in at least once
 - macOS 14 or later (universal: Apple Silicon + Intel), or Windows 10 / 11 x64
 - Windows only: .NET Framework 4.8, included in current Windows 10 (install it on older builds)
 - No administrator privileges, and no Accessibility, Input Monitoring or Screen Recording permission
@@ -327,7 +326,7 @@ The companion exits when the pipe closes or the DSH host process disappears.
 <details>
 <summary><b>Approvals don't show up</b></summary>
 
-- Approvals need DSH `0.2.2-rc.5` or later.
+- Approvals need DSH `0.4.0-rc.1` or later in the `0.4.x` line.
 - With auto-open off, a new request only adds the red badge; click the icon to see it.
 - Each session shows one pending request at a time, as DSH does.
 - Approvals mirror the open DSH page. If the page or window was closed, reopen that session.

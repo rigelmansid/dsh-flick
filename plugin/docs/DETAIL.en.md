@@ -31,7 +31,7 @@ Both companions share one Host plugin, page half and loopback bridge.
 
 ## Requirements
 
-- DeepSeek Harness desktop `0.2.2-rc.5` or later, below `0.4.0`, signed in at least once
+- DeepSeek Harness desktop `0.4.0-rc.1` or later in the `0.4.x` line, signed in at least once
 - macOS 14 or later, or Windows 10 / 11 x64 (Windows: .NET Framework 4.8)
 - No administrator privileges; no Accessibility, Input Monitoring or Screen Recording permission
 
