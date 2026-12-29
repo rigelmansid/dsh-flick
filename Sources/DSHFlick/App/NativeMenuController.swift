@@ -67,7 +67,7 @@ final class NativeMenuController: NSObject, DSHFlickUI {
     private var panelDismissToken = UUID()
     private var panelHoverTimer: Timer?
     private var isPointerInsidePanel = false
-    private static let panelDismissDelay: TimeInterval = 3
+    private static let panelDismissDelay: TimeInterval = 1
 
     // MARK: - Lifecycle
 
@@ -235,10 +235,9 @@ final class NativeMenuController: NSObject, DSHFlickUI {
         Self.debug("closePanel")
     }
 
-    /// Give the panel three seconds after opening or answering a decision so
-    /// the result is readable. If anything is still pending then, keep it
-    /// there; the next click starts a new three-second grace period.
-    /// Otherwise close it.
+    /// Give the panel one second after opening or answering a decision so the
+    /// result is readable. If anything is still pending then, keep it there;
+    /// the next click starts a new one-second grace period. Otherwise close it.
     private func schedulePanelDismissCheck() {
         let token = UUID()
         panelDismissToken = token
@@ -256,14 +255,13 @@ final class NativeMenuController: NSObject, DSHFlickUI {
                 Self.debug("dismiss: paused at deadline; pointer inside panel")
                 return
             }
-            if self.model.pendingApprovals.isEmpty && self.model.answeringApprovalIDs.isEmpty {
-                self.closePanel()
-            }
+            self.closePanelIfIdle()
         }
     }
 
     /// Keep the auto-dismiss countdown suspended while the pointer is over the
-    /// panel. When it leaves, start a fresh three-second grace period.
+    /// panel. When it leaves and nothing is waiting for an answer, close it
+    /// straight away instead of making the user wait out another countdown.
     private func startPanelHoverTracking() {
         panelHoverTimer?.invalidate()
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -291,13 +289,20 @@ final class NativeMenuController: NSObject, DSHFlickUI {
             panelDismissToken = UUID()
             Self.debug("hover: pointer entered panel; auto-dismiss paused")
         } else {
-            Self.debug("hover: pointer left panel; auto-dismiss in \(Self.panelDismissDelay)s")
-            schedulePanelDismissCheck()
+            Self.debug("hover: pointer left panel; close if idle")
+            closePanelIfIdle()
         }
     }
 
     private func panelContainsPointer() -> Bool {
         panel.frame.contains(NSEvent.mouseLocation)
+    }
+
+    /// Pending approvals keep the panel on screen until the user decides.
+    /// Otherwise there is nothing left to interact with, so close immediately.
+    private func closePanelIfIdle() {
+        guard model.pendingApprovals.isEmpty && model.answeringApprovalIDs.isEmpty else { return }
+        closePanel()
     }
 
     /// Screen rectangle the panel should hang below.

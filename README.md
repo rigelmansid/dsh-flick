@@ -88,10 +88,10 @@ notification area with a tray tooltip that shows the connection state and pendin
 - **Auto-open approval panel** (on by default) pops the panel up when DSH isn't visible. Turn it off
   in the plugin settings to keep just the badge
 - The approval panel never activates the app or takes keyboard focus. It stays on screen until you
-  decide; three seconds after your answer it closes itself if no decisions remain (a new pending
-  request keeps it open). Opened manually with nothing pending, it also closes after three seconds
-  unless a new request arrives. Hovering over the panel keeps it open; the three-second countdown
-  starts again when the pointer leaves
+  decide; one second after your answer it closes itself if no decisions remain (a new pending
+  request keeps it open). Opened manually with nothing pending, it also closes after one second
+  unless a new request arrives. Hovering over the panel keeps it open; moving the pointer off an
+  idle panel closes it immediately, while pending approvals keep it visible until you decide
 
 ### Sessions
 

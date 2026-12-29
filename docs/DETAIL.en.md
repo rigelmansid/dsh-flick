@@ -21,7 +21,8 @@ Both companions share one Host plugin, page half and loopback bridge.
 ## Features
 
 - **Approvals** — Reject / Allow once / View details for pending requests, a red count badge,
-  auto-open when DSH isn't visible (on by default), and auto-dismiss after 3 s with hover pause
+  auto-open when DSH isn't visible (on by default), and auto-dismiss after 1 s with hover pause;
+  moving the pointer off an idle panel closes it immediately
 - **Sessions** — open DeepSeek Harness, start a new session, and jump to the five most recent
   top-level sessions
 - **Quick panel** — never activates DSH or takes keyboard focus; right-click menu; Hide icon until

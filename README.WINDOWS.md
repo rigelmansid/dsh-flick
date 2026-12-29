@@ -19,8 +19,8 @@ Windows 系统托盘版，功能一致：不用切回 DSH 窗口，就能查看�
 - **面板**：打开主窗口、新建会话、最近 5 个顶层会话、待审批卡片，以及连接状态。
   - 每条审批显示会话标题、工具名、请求理由，以及「**拒绝** / **允许一次** / **查看详情**」。
   - 多条审批纵向排列，超过面板高度后鼠标滚轮滚动。
-  - 答完最后一条审批后，3 秒没有新审批就自动收起；鼠标停在面板上时不收起，移开后重新计时。
-  - 没有待审批时手动打开，也会在 3 秒后收起（鼠标停在上面则保持显示）。
+  - 答完最后一条审批后，1 秒没有新审批就自动收起；鼠标停在面板上时不收起，移开后若没有待审批就立即收起。
+  - 没有待审批时手动打开，也会在 1 秒后收起（鼠标停在上面则保持显示）；有待审批时保持显示直到处理。
 - **审批自动弹出**：默认开启。当 DSH 主窗口不可见（被隐藏、最小化等）时，新来的权限审批会
   自动弹出面板；如果 DSH 主窗口可见，就只更新角标。可在插件设置里关闭。
 - **隐藏图标**：只对本次 DSH 运行有效；下次启动 DSH 时图标会回来。
@@ -167,7 +167,8 @@ native **Windows 10 / 11 x64 system tray companion** introduced in 0.3.0. Requir
 - The panel has Open DeepSeek Harness, New session, the five most recent sessions, and
   Reject / Allow once / View details for pending approvals. It mirrors the same host/client bridge as macOS.
 - A new approval auto-opens the panel only while no DSH window is visible on screen. Auto-dismiss is
-  three seconds with pointer-hover pause.
+  one second with pointer-hover pause; moving the pointer off an idle panel closes it immediately,
+  while pending approvals keep it visible.
 - Right-click gives Open, New session, Recent sessions, Reconnect, About, Hide icon.
 - The app is managed by the DSH plugin: it starts with DSH and exits on stdin close / parent exit.
 - It is loopback-only and reads the DSH browser-session signing secret read-only.

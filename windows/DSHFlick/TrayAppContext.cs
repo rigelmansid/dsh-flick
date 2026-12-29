@@ -56,6 +56,7 @@ namespace DSHFlick
         private bool _exiting;
         private bool _hotkeyRegistered;
         private const int HotkeyId = 1;
+        private const int DismissDelaySeconds = 1;
 
         public TrayAppContext(bool managed, bool showPanelOnStart)
         {
@@ -744,7 +745,7 @@ namespace DSHFlick
 
         private void ScheduleDismiss()
         {
-            _dismissDeadlineUtc = DateTime.UtcNow.AddSeconds(3);
+            _dismissDeadlineUtc = DateTime.UtcNow.AddSeconds(DismissDelaySeconds);
             if (!_dismissTimer.Enabled) _dismissTimer.Start();
         }
 
@@ -770,7 +771,16 @@ namespace DSHFlick
             if (_pointerWasInside)
             {
                 _pointerWasInside = false;
-                _dismissDeadlineUtc = DateTime.UtcNow.AddSeconds(3);
+                // Moving off an idle panel closes it immediately. A pending
+                // approval keeps the panel visible until it is answered.
+                if (_approvals.Count == 0 && _answering.Count == 0)
+                {
+                    HidePanel();
+                }
+                else
+                {
+                    _dismissDeadlineUtc = DateTime.MaxValue;
+                }
                 return;
             }
             if (_dismissDeadlineUtc == DateTime.MaxValue || DateTime.UtcNow < _dismissDeadlineUtc) return;
@@ -817,7 +827,9 @@ namespace DSHFlick
             _panel.ShowAt(new Point(x, y));
 
             _pointerWasInside = _panel.Bounds.Contains(Cursor.Position);
-            _dismissDeadlineUtc = _pointerWasInside ? DateTime.MaxValue : DateTime.UtcNow.AddSeconds(3);
+            _dismissDeadlineUtc = _pointerWasInside
+                ? DateTime.MaxValue
+                : DateTime.UtcNow.AddSeconds(DismissDelaySeconds);
             if (!_dismissTimer.Enabled) _dismissTimer.Start();
             KickPoll();
         }
