@@ -40,13 +40,13 @@ Windows 系统托盘版，功能一致：不用切回 DSH 窗口，就能查看�
 
 ## 安装
 
-把 `dist/dsh-flick-0.4.0.tgz` 复制到 Windows 上，然后任选一种方式：
+把 `dist/dsh-flick-0.4.1.tgz` 复制到 Windows 上，然后任选一种方式：
 
 1. 在 DSH 主窗口左侧栏打开「**插件**」→ 添加插件 → 选择这个 `.tgz` 包；
 2. 或者在带有 `dsh` 命令的终端里运行：
 
    ```powershell
-   dsh plugin --profile desktop add "C:\path\to\dsh-flick-0.4.0.tgz"
+   dsh plugin --profile desktop add "C:\path\to\dsh-flick-0.4.1.tgz"
    ```
 
 安装后，在 DSH 的「**插件**」页面启用 **DSH Flick**，再重启一次 DSH。Windows 通知区域
@@ -157,11 +157,11 @@ npm pack --pack-destination dist
 
 ## English summary
 
-DSH Flick 0.4.0 supports DSH desktop `0.4.0-rc.1` and later in the `0.4.x` line, and includes the
+DSH Flick 0.4.1 supports DSH desktop `0.4.0-rc.1` and later in the `0.4.x` line, and includes the
 native **Windows 10 / 11 x64 system tray companion** introduced in 0.3.0. Requirements: Windows x64,
 .NET Framework 4.8 (built into current Windows 10), and DSH desktop `0.4.x`. Install
-`dist/dsh-flick-0.4.0.tgz` through the DSH Plugins page or
-`dsh plugin --profile desktop add "C:\path\to\dsh-flick-0.4.0.tgz"`, enable **DSH Flick**, and restart DSH.
+`dist/dsh-flick-0.4.1.tgz` through the DSH Plugins page or
+`dsh plugin --profile desktop add "C:\path\to\dsh-flick-0.4.1.tgz"`, enable **DSH Flick**, and restart DSH.
 
 - Left-click the tray icon or press **Ctrl+Alt+D** to toggle the non-activating quick panel.
 - The panel has Open DeepSeek Harness, New session, the five most recent sessions, and
